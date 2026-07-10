@@ -1,0 +1,84 @@
+[filters.curl]
+description = "Compact curl output — keep the status line, headers, and body, drop progress meters and TLS handshake noise"
+match_command = "\\bcurl\\b"
+strip_ansi = true
+# Collapse carriage-return progress overwrites. curl's progress meter rewrites
+# one line in place with \r, so a capture keeps every intermediate state, often
+# glued onto the next line (e.g. "... --:--:--   0\r* Host was resolved").
+# The class is progress-only characters (digits, spaces, %, :, ., /, +, -) so a
+# body line ending in a bare CRLF \r is never eaten — only a numeric progress run.
+replace = [
+  { pattern = "^[0-9\\s%.:/+-]*\\r", replacement = "" },
+]
+# Keep-by-default (strip only known noise) so an unexpected error line or a
+# response body is never dropped or turned into a false success.
+strip_lines_matching = [
+  "^\\s*$",
+  # progress meter header + data rows
+  "^\\s*%\\s+Total",
+  "Dload\\s+Upload",
+  "--:--:--",
+  "^\\s*\\d+(\\s+\\d+){3}",
+  # verbose connection + TLS handshake chatter (curl -v, on stderr)
+  "^[{}] \\[\\d+ bytes data\\]",
+  "^\\*\\s*(Trying|Connected to|Closing connection|Connection #\\d)",
+  "^\\*\\s*(Host \\S+ was resolved|IPv[46]:|ALPN:|CAfile:|CApath:)",
+  "^\\*\\s*(TLSv|SSL connection using|using HTTP|Request completely sent off)",
+  "^\\*\\s*(Server certificate:|subject:|start date:|expire date:)",
+  "^\\*\\s*(subjectAltName:|issuer:|SSL certificate verify|Certificate level)",
+  "^\\*\\s*\\[HTTP/2\\]",
+]
+max_lines = 60
+
+[[tests.curl]]
+name = "keeps status and headers, drops handshake and progress"
+input = """
+* Trying 172.66.147.243:443...
+* Connected to example.com (172.66.147.243) port 443
+* ALPN: curl offers h2,http/1.1
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=example.com
+*  issuer: C=US; O=SSL Corporation; CN=Cloudflare TLS Issuing ECC CA 3
+> GET / HTTP/2
+> Host: example.com
+> User-Agent: curl/8.9.1
+< HTTP/2 200
+< content-type: text/html
+< server: cloudflare
+  % Total    % Received % Xferd  Average Speed
+100   559    0   559    0     0   3493      0 --:--:-- --:--:-- --:--:--  3515
+* Connection #0 to host example.com left intact
+"""
+expected = """
+> GET / HTTP/2
+> Host: example.com
+> User-Agent: curl/8.9.1
+< HTTP/2 200
+< content-type: text/html
+< server: cloudflare
+"""
+
+[[tests.curl]]
+name = "error is kept, not turned into success"
+input = """
+* Trying 203.0.113.9:443...
+* Could not resolve host: nonexistent-zzz-domain-99999.example
+* shutting down connection #0
+curl: (6) Could not resolve host: nonexistent-zzz-domain-99999.example
+"""
+expected = """
+* Could not resolve host: nonexistent-zzz-domain-99999.example
+* shutting down connection #0
+curl: (6) Could not resolve host: nonexistent-zzz-domain-99999.example
+"""
+
+[[tests.curl]]
+name = "plain response body is preserved"
+input = """
+{"id": 42, "status": "ok"}
+"""
+expected = """
+{"id": 42, "status": "ok"}
+"""
