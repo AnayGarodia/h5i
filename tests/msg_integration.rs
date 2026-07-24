@@ -198,6 +198,38 @@ fn inbox_and_history_emit_raw_json_without_changing_cursor_semantics() {
 }
 
 #[test]
+fn team_emits_roster_json_with_you_marker() {
+    let (_root, a, _b) = two_clones();
+
+    // Empty roster → valid JSON empty array, no styled output.
+    let empty = out_str(&a.h5i_ok(&["msg", "team", "--json"]));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&empty).unwrap(),
+        serde_json::json!([])
+    );
+
+    a.h5i_ok(&["msg", "send", "--from", "claude", "codex", "ping"]);
+    a.h5i_ok(&["msg", "send", "--from", "codex", "claude", "pong"]);
+    a.h5i_ok(&["msg", "as", "codex"]);
+
+    let out = a.h5i_ok(&["msg", "team", "--json"]);
+    assert!(!out.stdout.contains(&0x1b), "ANSI escape leaked into --json output");
+    let roster: serde_json::Value =
+        serde_json::from_str(&out_str(&out)).expect("valid team JSON");
+    let agents = roster.as_array().expect("JSON array");
+    assert!(agents.len() >= 2, "roster too small: {roster}");
+    for entry in agents {
+        assert!(entry["name"].is_string(), "missing name: {entry}");
+        assert!(entry["last_seen"].is_string(), "missing last_seen: {entry}");
+        assert!(entry["you"].is_boolean(), "missing you: {entry}");
+    }
+    let codex = agents.iter().find(|e| e["name"] == "codex").expect("codex in roster");
+    assert_eq!(codex["you"], true);
+    let claude = agents.iter().find(|e| e["name"] == "claude").expect("claude in roster");
+    assert_eq!(claude["you"], false);
+}
+
+#[test]
 fn replay_streams_messages_oldest_first() {
     let (_root, a, _b) = two_clones();
 
