@@ -1,0 +1,58 @@
+[filters.glab]
+description = "Compact GitLab CLI output — strip ANSI decoration, table padding, and blank lines; keep IDs, URLs, statuses, and errors"
+match_command = "^glab\\b"
+strip_ansi = true
+# Collapse wide table padding (3+ spaces) into a two-space gap; column
+# alignment is decoration, the values are the signal.
+replace = [
+  { pattern = " {3,}", replacement = "  " },
+]
+strip_lines_matching = [
+  "^\\s*$",
+]
+truncate_lines_at = 200
+max_lines = 120
+on_empty = "glab: no output"
+
+[[tests.glab]]
+name = "compacts the pipeline list, keeps every row and the header"
+input = """
+Showing 3 pipelines on acme/widgets (Page 1)
+
+(success) • #4821993401    main             Merge branch 'fix/timeout'    (about 2 hours ago)
+(failed) • #4821990122     feature/login    Add login flow                (about 3 hours ago)
+(running) • #4821987730    chore/deps       Bump dependencies             (about 4 hours ago)
+"""
+expected = """
+Showing 3 pipelines on acme/widgets (Page 1)
+(success) • #4821993401  main  Merge branch 'fix/timeout'  (about 2 hours ago)
+(failed) • #4821990122  feature/login  Add login flow  (about 3 hours ago)
+(running) • #4821987730  chore/deps  Bump dependencies  (about 4 hours ago)
+"""
+
+[[tests.glab]]
+name = "mr create keeps the ID and URL"
+input = """
+Creating merge request for feature/login into main in acme/widgets
+
+!42 feat: add login flow (feature/login)
+ https://gitlab.com/acme/widgets/-/merge_requests/42
+"""
+expected = """
+Creating merge request for feature/login into main in acme/widgets
+!42 feat: add login flow (feature/login)
+ https://gitlab.com/acme/widgets/-/merge_requests/42
+"""
+
+[[tests.glab]]
+name = "keeps API errors"
+input = """
+
+ERROR: failed to create merge request: POST https://gitlab.com/api/v4/projects/acme%2Fwidgets/merge_requests: 409 (another open merge request already exists for this source branch: !41)
+"""
+expected = "ERROR: failed to create merge request: POST https://gitlab.com/api/v4/projects/acme%2Fwidgets/merge_requests: 409 (another open merge request already exists for this source branch: !41)"
+
+[[tests.glab]]
+name = "empty output collapses to message"
+input = ""
+expected = "glab: no output"
