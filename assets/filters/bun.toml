@@ -1,0 +1,84 @@
+[filters.bun]
+description = "Compact bun output — keep failing tests, errors, and summaries; drop version banners, per-package install spam, passing tests, and blank lines"
+match_command = "^bun\\b"
+strip_ansi = true
+# Keep-by-default (strip only known noise) so unexpected errors, diagnostics,
+# and summaries are never dropped or turned into a false success.
+strip_lines_matching = [
+  "^\\s*$",
+  "^bun [a-z-]+ v\\d+\\.\\d+\\.\\d+",
+  "^Resolving dependencies",
+  "^Resolved, downloaded",
+  "^Saved lockfile$",
+  "^\\s*[+-] \\S+@\\d+\\.\\d+\\.\\d+",
+  "^\\s*(?:✓|\\(pass\\)) ",
+]
+on_empty = "bun: ok"
+
+[[tests.bun]]
+name = "keeps the failing test, its error, and the summary; drops banner and passing tests"
+input = """
+bun test v1.1.38 (bf2f153f)
+
+src/math.test.ts:
+✓ adds numbers [0.12ms]
+✓ multiplies numbers [0.03ms]
+✗ divides numbers [1.05ms]
+error: expect(received).toBe(expected)
+
+Expected: 2
+Received: 3
+
+      at <anonymous> (/project/src/math.test.ts:12:24)
+
+ 2 pass
+ 1 fail
+ 3 expect() calls
+Ran 3 tests across 1 files. [45.00ms]
+"""
+expected = """
+src/math.test.ts:
+✗ divides numbers [1.05ms]
+error: expect(received).toBe(expected)
+Expected: 2
+Received: 3
+      at <anonymous> (/project/src/math.test.ts:12:24)
+ 2 pass
+ 1 fail
+ 3 expect() calls
+Ran 3 tests across 1 files. [45.00ms]
+"""
+
+[[tests.bun]]
+name = "install run collapses to the summary line"
+input = """
+bun install v1.1.38 (bf2f153f)
+Resolving dependencies
+Resolved, downloaded, and extracted [1128]
+Saved lockfile
+
+ + @types/node@22.10.1
+ + react@18.3.1
+ + react-dom@18.3.1
+ + typescript@5.6.3
+
+ 128 packages installed [2.31s]
+"""
+expected = "128 packages installed [2.31s]"
+
+[[tests.bun]]
+name = "keeps install errors"
+input = """
+bun install v1.1.38 (bf2f153f)
+Resolving dependencies
+
+error: package "left-pad-xyz" not found registry.npmjs.org/left-pad-xyz 404
+"""
+expected = """
+error: package "left-pad-xyz" not found registry.npmjs.org/left-pad-xyz 404
+"""
+
+[[tests.bun]]
+name = "clean run collapses to message"
+input = ""
+expected = "bun: ok"
